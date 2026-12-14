@@ -183,15 +183,16 @@ func printTestResult(
 	for _, test := range tests {
 		// results declaring an explicit operation are checked against the
 		// responses of the dedicated evaluation run for that operation
-		trigger := responses.Trigger
+		trigger, target := responses.Trigger, responses.Target
 		if test.Operation != "" {
 			trigger = responses.TriggerByOperation[test.Operation]
+			target = responses.TargetByOperation[test.Operation]
 		}
 		var resources []string
 		// The test specifies certain resources to check, results will be checked for those resources only
 		if test.Resources != nil {
 			for _, r := range test.Resources {
-				for _, m := range []map[string][]engineapi.EngineResponse{responses.Target, trigger} {
+				for _, m := range []map[string][]engineapi.EngineResponse{target, trigger} {
 					for resourceGVKAndName := range m {
 						if r == resourceGVKAndName {
 							resources = append(resources, resourceGVKAndName)
@@ -213,7 +214,7 @@ func printTestResult(
 				}
 			}
 			for _, resourceSpec := range test.ResourceSpecs {
-				for _, m := range []map[string][]engineapi.EngineResponse{responses.Target, trigger} {
+				for _, m := range []map[string][]engineapi.EngineResponse{target, trigger} {
 					for resourceGVKAndName := range m {
 						nameParts := strings.SplitN(resourceGVKAndName, ",", 4)
 						if len(nameParts) < 4 {
@@ -241,7 +242,7 @@ func printTestResult(
 
 		// The test specifies no resources, check all results
 		if len(resources) == 0 {
-			for r := range responses.Target {
+			for r := range target {
 				resources = append(resources, r)
 			}
 			for r := range trigger {
@@ -338,14 +339,14 @@ func printTestResult(
 			}
 
 			// Check if the resource specified exists in the targets
-			if _, ok := responses.Target[resource]; ok {
+			if _, ok := target[resource]; ok {
 				policyNamespace, policyName := "", test.Policy
 				if ns, name, ok := strings.Cut(test.Policy, "/"); ok {
 					policyNamespace = ns
 					policyName = name
 				}
 
-				for _, response := range responses.Target[resource] {
+				for _, response := range target[resource] {
 					if test.Policy != "" {
 						if response.Policy() == nil {
 							continue

@@ -1,0 +1,28 @@
+apiVersion: cli.kyverno.io/v1alpha1
+kind: Test
+metadata:
+  name: mutate-existing-operation
+policies:
+- policy.yaml
+resources:
+- trigger.yaml
+targetResources:
+- target.yaml
+results:
+# no operation: checked against the default run only, which is a CREATE
+- isMutatingPolicy: true
+  kind: ConfigMap
+  patchedResources: patched-target-create.yaml
+  policy: label-operation
+  resources:
+  - test-ns/test-configmap
+  result: pass
+# checked against the UPDATE run only
+- isMutatingPolicy: true
+  kind: ConfigMap
+  operation: UPDATE
+  patchedResources: patched-target-update.yaml
+  policy: label-operation
+  resources:
+  - test-ns/test-configmap
+  result: pass
