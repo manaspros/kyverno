@@ -1488,9 +1488,18 @@ func createFakeClientFromResources(resources, targetResources, parameterResource
 	gvrToGVK := make(map[schema.GroupVersionResource]schema.GroupVersionKind)
 	var discoveryGVRs []schema.GroupVersionResource
 	seen := make(map[schema.GroupVersionResource]bool)
+	// The fake client panics when it is given the same object twice, which
+	// happens when an object is both a resource and a target, or is loaded
+	// from more than one file. Keep the first copy.
+	added := make(map[resource.ResourceKey]bool)
 
 	objects := make([]runtime.Object, 0, len(allResources))
 	for _, r := range allResources {
+		key := resource.ResourceKey{GroupKind: r.GroupVersionKind().GroupKind(), Namespace: r.GetNamespace(), Name: r.GetName()}
+		if added[key] {
+			continue
+		}
+		added[key] = true
 		objects = append(objects, r.DeepCopy())
 		gvk := r.GroupVersionKind()
 		if gvk.Kind == "" || gvk.Version == "" {

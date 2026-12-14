@@ -335,3 +335,23 @@ func TestFlattenResources_TypedListInheritance(t *testing.T) {
 	assert.Equal(t, "v1", flat[0].GetAPIVersion())
 	assert.Equal(t, "pod-in-list", flat[0].GetName())
 }
+
+func TestCreateFakeClientFromResources_DuplicateResources(t *testing.T) {
+	first := makeUnstructuredWithData(t, "v1", "ConfigMap", "default", "my-cm", map[string]interface{}{"key": "first"})
+	second := makeUnstructuredWithData(t, "v1", "ConfigMap", "default", "my-cm", map[string]interface{}{"key": "second"})
+
+	// The same object loaded twice as a resource, and again as a target and
+	// a parameter resource, must not make the fake client panic.
+	client, err := createFakeClientFromResources(
+		[]*unstructured.Unstructured{first, second},
+		[]*unstructured.Unstructured{second},
+		[]*unstructured.Unstructured{second},
+	)
+	require.NoError(t, err)
+	require.NotNil(t, client)
+
+	cm, err := client.GetResource(context.Background(), "v1", "ConfigMap", "default", "my-cm")
+	require.NoError(t, err)
+	value, _, _ := unstructured.NestedString(cm.Object, "data", "key")
+	assert.Equal(t, "first", value)
+}

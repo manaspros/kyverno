@@ -288,8 +288,22 @@ func runTest(ctx context.Context, out io.Writer, testCase test.TestCase, registr
 		paramObjectsArr = append(paramObjectsArr, p)
 	}
 
-	allObjects := append(uniquesObjectArr, targetsObjectArr...)
-	allObjects = append(allObjects, paramObjectsArr...)
+	// The fake client panics when it is given the same object twice, so add
+	// a target or parameter resource only if it is not already a resource.
+	allObjects := append([]runtime.Object{}, uniquesObjectArr...)
+	added := make(map[resource.ResourceKey]bool, len(uniques))
+	for key := range uniques {
+		added[key] = true
+	}
+	for _, list := range [][]*unstructured.Unstructured{targetResources, paramResources} {
+		for _, r := range list {
+			key := resource.ResourceKey{GroupKind: r.GroupVersionKind().GroupKind(), Namespace: r.GetNamespace(), Name: r.GetName()}
+			if !added[key] {
+				added[key] = true
+				allObjects = append(allObjects, r)
+			}
+		}
+	}
 
 	cl := cluster.NewFake()
 	dClient, err = cl.DClient(allObjects)
