@@ -954,3 +954,34 @@ func TestProcessUR_SyncRevertsEditMadeBeforeCacheRefresh(t *testing.T) {
 		})
 	}
 }
+
+// An exception keeps the policy from generating for the trigger. Whether it
+// is reported as skip (the default) or pass, it must not be read as "the
+// policy now wants no downstreams" and delete the existing synchronized ones.
+func TestProcessUR_ExceptionKeepsSynchronizedDownstream(t *testing.T) {
+	for _, reportResult := range []string{"", "pass", "skip"} {
+		t.Run("reportResult="+reportResult, func(t *testing.T) {
+			policy := mirrorPolicies()[0].policy
+			f := newMirrorFixture(t, policy, mirrorPolicyName)
+			polex := &policiesv1beta1.PolicyException{
+				ObjectMeta: metav1.ObjectMeta{Name: "exempt-tenant", Namespace: mirrorNamespace},
+				Spec: policiesv1beta1.PolicyExceptionSpec{
+					PolicyRefs:   []policiesv1beta1.PolicyRef{{Name: mirrorPolicyName, Kind: "GeneratingPolicy"}},
+					ReportResult: reportResult,
+				},
+			}
+			compiled, errs := gpolcompiler.NewCompiler().Compile(policy, []*policiesv1beta1.PolicyException{polex})
+			require.Empty(t, errs)
+			f.controller.provider = &testProvider{policy: gpolengine.Policy{
+				Policy:         policy,
+				Exceptions:     []*policiesv1beta1.PolicyException{polex},
+				CompiledPolicy: compiled,
+			}}
+
+			require.NoError(t, f.controller.ProcessUR(f.ur))
+
+			_, err := f.client.GetResource(context.TODO(), "v1", "ConfigMap", mirrorNamespace, "tenant-settings-mirror")
+			require.NoError(t, err, "the exempted trigger's downstream must not be deleted")
+		})
+	}
+}

@@ -240,7 +240,11 @@ func (c *CELGenerateController) ProcessUR(ur *kyvernov2.UpdateRequest) error {
 					})
 				}
 
-				if res.Result.Status() == engineapi.RuleStatusPass &&
+				// A pass from a PolicyException with reportResult: pass generated
+				// nothing because the trigger is exempted. It is not a desired set,
+				// so it must not prune the trigger's existing downstreams.
+				generated := res.Result.Status() == engineapi.RuleStatusPass && !res.Result.IsException()
+				if generated &&
 					isSync &&
 					(!ur.Spec.RuleContext[i].CacheRestore || len(resourcesToSync) > 0) {
 					// Synchronous so the watcher cache holds this write's hash before
@@ -265,7 +269,7 @@ func (c *CELGenerateController) ProcessUR(ur *kyvernov2.UpdateRequest) error {
 				// A fully successful restore can generate zero objects. In that
 				// case skip broad cache reconciliation above, but still clean
 				// acknowledged obsolete objects using verified UID preconditions.
-				if res.Result.Status() == engineapi.RuleStatusPass && isSync && len(ur.Status.GeneratedResources) > 0 {
+				if generated && isSync && len(ur.Status.GeneratedResources) > 0 {
 					pending, err := c.cleanupAcknowledgedAfterRetry(ctx, ur.Spec.GetPolicyKey(), ur.Spec.RuleContext[i].Trigger, ur.Status.GeneratedResources, resourcesToSync)
 					generatedResources = append(generatedResources, pending...)
 					if err != nil {
